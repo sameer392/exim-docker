@@ -48,6 +48,11 @@ for f in rate_tiers.json rate_assignments.json; do
     [ -f "$CONFIG_DIR/$f" ] && chmod 644 "$CONFIG_DIR/$f"
 done
 
+# Gmail "Send mail as" lookups must never hit a missing file (Exim would defer every send).
+[ -f "$CONFIG_DIR/smtp_gmail" ] || printf '_any: no\n' > "$CONFIG_DIR/smtp_gmail"
+[ -f "$CONFIG_DIR/google_ipv4.txt" ] || : > "$CONFIG_DIR/google_ipv4.txt"
+chmod 644 "$CONFIG_DIR/smtp_gmail" "$CONFIG_DIR/google_ipv4.txt"
+
 sed \
     -e "s|@@PRIMARY_HOSTNAME@@|${PRIMARY_HOSTNAME}|g" \
     -e "s|@@QUALIFY_DOMAIN@@|${QUALIFY_DOMAIN}|g" \

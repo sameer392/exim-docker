@@ -105,6 +105,7 @@ async def domains_page(request: Request):
         domain_dns=domain_dns,
         smtp_allow_ips=smtp_allow.list_allow_ips(),
         smtp_allow_mode=smtp_allow.get_mode(),
+        smtp_gmail_domains=smtp_allow.get_gmail_domains(),
         selector=selector,
         hostname=hostname,
         message=request.query_params.get("msg"),
@@ -147,6 +148,27 @@ async def domains_smtp_allow_mode(request: Request, mode: str = Form(...)):
         docker_ops.apply_smtp_allow()
         label = "Any+IP" if mode == "any" else "Allowlisted+IPs+only"
         return RedirectResponse(f"/domains?msg=SMTP+policy+updated:+{label}", status_code=303)
+    except Exception as exc:
+        return RedirectResponse(f"/domains?error={quote(str(exc))}", status_code=303)
+
+
+@app.post("/domains/smtp-allow/gmail")
+async def domains_smtp_allow_gmail(
+    request: Request,
+    domain: str = Form(...),
+    gmail: str = Form(""),
+):
+    if redirect := require_auth(request):
+        return redirect
+    enabled = gmail == "on"
+    try:
+        smtp_allow.set_gmail(domain, enabled)
+        docker_ops.apply_smtp_allow()
+        state = "enabled" if enabled else "disabled"
+        return RedirectResponse(
+            f"/domains?msg=Gmail+send+access+{state}+for+{quote(domain)}&domain={quote(domain)}",
+            status_code=303,
+        )
     except Exception as exc:
         return RedirectResponse(f"/domains?error={quote(str(exc))}", status_code=303)
 

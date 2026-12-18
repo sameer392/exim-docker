@@ -1,4 +1,4 @@
-"""Per-domain SMTP submission IP allowlists + global restriction mode."""
+"""Per-domain SMTP submission IP allowlists + global restriction mode + Gmail access."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from ..config import SMTP_ALLOW_FILE, SMTP_ALLOW_JSON
+from ..config import SMTP_ALLOW_FILE, SMTP_ALLOW_JSON, SMTP_GMAIL_FILE
 from .mail import DOMAIN_RE, list_domains
 
 MODE_ANY = "any"
@@ -16,11 +16,11 @@ VALID_MODES = {MODE_ANY, MODE_ALLOWLIST_ONLY}
 
 
 def _default_store() -> dict:
-    return {"mode": MODE_ANY, "domains": {}}
+    return {"mode": MODE_ANY, "domains": {}, "gmail_domains": []}
 
 
 def _read_store() -> dict:
-    """Return {mode, domains: {domain: [ips]}} with migration from legacy flat JSON."""
+    """Return {mode, domains: {domain: [ips]}, gmail_domains: [domain]}; migrates legacy flat JSON."""
     if not SMTP_ALLOW_JSON.exists():
         return _default_store()
     try:
@@ -41,7 +41,13 @@ def _read_store() -> dict:
                 domains[str(domain).lower()] = [
                     str(ip).strip() for ip in ips if str(ip).strip()
                 ]
-        return {"mode": mode, "domains": domains}
+        gmail = data.get("gmail_domains", [])
+        gmail_domains = sorted(
+            {str(d).strip().lower() for d in gmail if str(d).strip()}
+            if isinstance(gmail, list)
+            else set()
+        )
+        return {"mode": mode, "domains": domains, "gmail_domains": gmail_domains}
 
     # Legacy flat {domain: [ips]}
     domains = {}
@@ -52,7 +58,7 @@ def _read_store() -> dict:
             domains[str(domain).lower()] = [
                 str(ip).strip() for ip in ips if str(ip).strip()
             ]
-    return {"mode": MODE_ANY, "domains": domains}
+    return {"mode": MODE_ANY, "domains": domains, "gmail_domains": []}
 
 
 def _write_store(store: dict) -> None:
@@ -64,6 +70,7 @@ def _write_store(store: dict) -> None:
             for k, v in sorted(store.get("domains", {}).items())
             if v
         },
+        "gmail_domains": sorted(set(store.get("gmail_domains", []))),
     }
     SMTP_ALLOW_JSON.write_text(json.dumps(payload, indent=2) + "\n")
     os.chmod(SMTP_ALLOW_JSON, 0o644)
@@ -86,12 +93,16 @@ def _validate_ip(ip: str) -> str:
 
 
 def sync_lsearch_file() -> None:
-    """Write Exim lsearch file used by ACLs.
+    """Write the Exim lsearch files used by ACLs.
 
-    Format:
+    smtp_allow format:
       _mode: any | allowlist_only
       domain.tld: 1.2.3.4 : 5.6.7.8
       _all: 1.2.3.4 : 5.6.7.8
+
+    smtp_gmail format (Gmail "Send mail as" access; Google IPs come from google_ipv4.txt):
+      _any: yes | no
+      domain.tld: yes
     """
     store = _read_store()
     mode = store.get("mode", MODE_ANY)
@@ -116,6 +127,12 @@ def sync_lsearch_file() -> None:
     SMTP_ALLOW_FILE.write_text("\n".join(lines) + "\n")
     os.chmod(SMTP_ALLOW_FILE, 0o644)
 
+    gmail = store.get("gmail_domains", [])
+    gmail_lines = [f"_any: {'yes' if gmail else 'no'}"]
+    gmail_lines += [f"{d}: yes" for d in sorted(gmail)]
+    SMTP_GMAIL_FILE.write_text("\n".join(gmail_lines) + "\n")
+    os.chmod(SMTP_GMAIL_FILE, 0o644)
+
 
 def get_mode() -> str:
     return _read_store().get("mode", MODE_ANY)
@@ -127,6 +144,27 @@ def set_mode(mode: str) -> None:
         raise ValueError("Mode must be 'any' or 'allowlist_only'")
     store = _read_store()
     store["mode"] = mode
+    _write_store(store)
+    sync_lsearch_file()
+
+
+def get_gmail_domains() -> set[str]:
+    return set(_read_store().get("gmail_domains", []))
+
+
+def set_gmail(domain: str, enabled: bool) -> None:
+    domain = domain.strip().lower()
+    if not DOMAIN_RE.match(domain):
+        raise ValueError("Invalid domain")
+    if domain not in list_domains():
+        raise ValueError(f"Domain not configured: {domain}")
+    store = _read_store()
+    current = set(store.get("gmail_domains", []))
+    if enabled:
+        current.add(domain)
+    else:
+        current.discard(domain)
+    store["gmail_domains"] = sorted(current)
     _write_store(store)
     sync_lsearch_file()
 
@@ -177,9 +215,14 @@ def remove_domain(domain: str) -> None:
     domain = domain.strip().lower()
     store = _read_store()
     domains = store.get("domains", {})
+    gmail = set(store.get("gmail_domains", []))
+    changed = domain in domains or domain in gmail
     if domain in domains:
         del domains[domain]
+    gmail.discard(domain)
+    if changed:
         store["domains"] = domains
+        store["gmail_domains"] = sorted(gmail)
         _write_store(store)
         sync_lsearch_file()
 

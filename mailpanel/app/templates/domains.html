@@ -90,6 +90,15 @@
              pattern="^(\d{1,3}\.){3}\d{1,3}(/\d{1,2})?$" title="IPv4 address or CIDR">
       <button type="submit" class="btn primary small">Add IP</button>
     </form>
+    <form method="post" action="/domains/smtp-allow/gmail" class="inline-form">
+      <input type="hidden" name="domain" value="{{ domain }}">
+      <label>
+        <input type="checkbox" name="gmail" value="on" {% if domain in smtp_gmail_domains %}checked{% endif %}>
+        Allow Gmail "Send mail as" from Google IP ranges
+      </label>
+      <button type="submit" class="btn primary small">Save Gmail access</button>
+    </form>
+    <p class="muted"><small>Google IP ranges are refreshed daily from gstatic.com/ipranges/goog.json on the server.</small></p>
     {% set ips = smtp_allow_ips.get(domain, []) %}
     {% if ips %}
     <table class="smtp-allow-table">
