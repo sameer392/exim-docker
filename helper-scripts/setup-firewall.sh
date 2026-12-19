@@ -71,8 +71,8 @@ cat > /etc/fail2ban/jail.d/exim-docker.local <<EOF
 enabled = true
 filter = exim-docker-auth
 backend = auto
-maxretry = 5
-findtime = 10m
+maxretry = 3
+findtime = 1h
 bantime = 12h
 action = docker-user[name=exim-docker-auth]
 logpath = ${LOG_DIR}/mainlog
@@ -140,7 +140,7 @@ sleep 1
 
 echo ""
 echo "=== Done ==="
-echo "  fail2ban jail: exim-docker-auth (5 hits / 10m → 12h ban)"
+echo "  fail2ban jail: exim-docker-auth (3 wrong-credential hits / 1h → 12h ban)"
 echo "  Action:        iptables DOCKER-USER DROP"
 echo "  Panel store:   ${FW_DIR}/blocked_ips.json"
 echo "  Status file:   ${FW_DIR}/status.json"

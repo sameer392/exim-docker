@@ -5,8 +5,8 @@
 enabled = true
 filter = exim-docker-auth
 backend = auto
-maxretry = 5
-findtime = 10m
+maxretry = 3
+findtime = 1h
 bantime = 12h
 action = docker-user[name=exim-docker-auth]
 # logpath filled by setup-firewall.sh
