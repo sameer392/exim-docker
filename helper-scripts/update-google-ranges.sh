@@ -43,3 +43,8 @@ PY
 
 chmod 644 "$TMP_TXT"
 mv "$TMP_TXT" "$DEST"
+
+# Rebuild fail2ban ignoreip so the new Google ranges are exempt (no-op if nothing changed).
+if [ -x /usr/local/sbin/exim-docker-firewall-sync ]; then
+    /usr/local/sbin/exim-docker-firewall-sync || true
+fi

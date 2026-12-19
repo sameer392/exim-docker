@@ -117,6 +117,15 @@ for w in store.get("whitelist", []):
 for extra in ("127.0.0.1/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"):
     if extra not in whitelist:
         whitelist.append(extra)
+# Google IPv4 ranges (Gmail "Send mail as"): never auto-ban them; refreshed daily by update-google-ranges.sh.
+# Exim still requires the right password and a domain with Gmail access enabled.
+GOOGLE_RANGES = "/root/exim-docker/data/exim/google_ipv4.txt"
+if os.path.exists(GOOGLE_RANGES):
+    with open(GOOGLE_RANGES) as f:
+        for line in f:
+            net = line.strip()
+            if net and not net.startswith("#") and net not in whitelist:
+                whitelist.append(net)
 
 ignore_body = (
     "# Managed by exim-docker firewall-sync — do not edit by hand\n"
